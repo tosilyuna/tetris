@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>김윤아의 테트리스</title>
+    <style>
+        :root {
+            --primary-mint: #e0f2f1;
+            --dark-mint: #80cbc4;
+            --accent-mint: #4db6ac;
+            --board-bg: #ffffff;
+            --text-color: #00695c;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--primary-mint);
+            color: var(--text-color);
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px;
+        }
+
+        .header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding: 0 20px;
+        }
+
+        .title {
+            font-size: 1.4rem;
+            font-weight: 900;
+            color: var(--text-color);
+            text-shadow: 1px 1px 0px white;
+        }
+
+        .stats {
+            display: flex;
+            gap: 15px;
+            text-align: right;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            opacity: 0.8;
+            font-weight: bold;
+        }
+
+        .stat-value {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        #board-wrapper {
+            position: relative;
+            background: white;
+            padding: 5px;
+            border: 4px solid var(--dark-mint);
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+        }
+
+        canvas {
+            display: block;
+            background-color: #fdfdfd;
+            border-radius: 6px;
+            width: 260px;
+            height: 480px;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-areas: 
+                ". up ."
+                "left down right";
+            gap: 12px;
+        }
+
+        .btn {
+            width: 70px;
+            height: 70px;
+            background: white;
+            border: 2px solid var(--dark-mint);
+            border-radius: 20px;
+            color: var(--accent-mint);
+            font-size: 1.6rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 0 var(--dark-mint);
+            cursor: pointer;
+            transition: all 0.05s;
+        }
+
+        .btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 var(--dark-mint);
+            background: var(--dark-mint);
+            color: white;
+        }
+
+        .btn-up { grid-area: up; background: var(--dark-mint); color: white; }
+        .btn-left { grid-area: left; }
+        .btn-right { grid-area: right; }
+        .btn-down { grid-area: down; }
+
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            border-radius: 8px;
+            transition: opacity 0.3s;
+        }
+
+        .hidden { opacity: 0; pointer-events: none; }
+
+        .overlay-msg {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: var(--text-color);
+            text-align: center;
+            white-space: pre-line;
+        }
+
+        .start-btn {
+            padding: 12px 40px;
+            background: var(--accent-mint);
+            color: white;
+            border: none;
+            border-radius: 30px;
+            font-weight: bold;
+            font-size: 1.2rem;
+            box-shadow: 0 4px 12px rgba(77, 182, 172, 0.3);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <div class="header">
+        <div class="title">김윤아의 테트리스</div>
+        <div class="stats">
+            <div>
+                <div class="stat-label">SCORE</div>
+                <div id="score" class="stat-value">0</div>
+            </div>
+            <div>
+                <div class="stat-label">BEST</div>
+                <div id="best" class="stat-value">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="board-wrapper">
+        <canvas id="tetris"></canvas>
+        <div id="overlay">
+            <div class="overlay-msg" id="msg">김윤아의 테트리스</div>
+            <button class="start-btn" id="start-btn">시작하기</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn btn-up" id="ctrl-up">↻</button>
+        <button class="btn btn-left" id="ctrl-left">◀</button>
+        <button class="btn btn-down" id="ctrl-down">▼</button>
+        <button class="btn btn-right" id="ctrl-right">▶</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('tetris');
+    const context = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startBtn = document.getElementById('start-btn');
+    const overlay = document.getElementById('overlay');
+    const msgEl = document.getElementById('msg');
+
+    const ROWS = 20;
+    const COLS = 10;
+    const BLOCK_SIZE = 26; 
+
+    canvas.width = COLS * BLOCK_SIZE;
+    canvas.height = ROWS * BLOCK_SIZE;
+
+    const COLORS = [
+        null,
+        '#4fc3f7', // I
+        '#ffb74d', // L
+        '#64b5f6', // J
+        '#fff176', // O
+        '#ef5350', // Z
+        '#81c784', // S
+        '#ba68c8'  // T
+    ];
+
+    // --- 효과음 처리 (Web Audio API) ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        if (type === 'clear') {
+            // 줄 제거 소리 (도-미-솔 느낌)
+            oscillator.type = 'triangle';
+            oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+            oscillator.frequency.exponentialRampToValueAtTime(1046.50, audioCtx.currentTime + 0.1); // C6
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.3);
+        } else if (type === 'drop') {
+            // 블록 착지 소리
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(150, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.1);
+        }
+    }
+
+    // --- 파티클 효과 (폭죽) ---
+    let particles = [];
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.size = Math.random() * 4 + 2;
+            this.speedX = (Math.random() - 0.5) * 8;
+            this.speedY = (Math.random() - 0.5) * 8;
+            this.gravity = 0.15;
+            this.life = 1.0;
+            this.decay = Math.random() * 0.02 + 0.02;
+        }
+        update() {
+            this.speedY += this.gravity;
+            this.x += this.speedX;
+            this.y += this.speedY;
+            this.life -= this.decay;
+        }
+        draw(ctx) {
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    function spawnFirework(rowY) {
+        const yPos = rowY * BLOCK_SIZE + BLOCK_SIZE / 2;
+        for (let x = 0; x < COLS; x++) {
+            const xPos = x * BLOCK_SIZE + BLOCK_SIZE / 2;
+            const color = COLORS[Math.floor(Math.random() * (COLORS.length - 1)) + 1];
+            for (let i = 0; i < 5; i++) {
+                particles.push(new Particle(xPos, yPos, color));
+            }
+        }
+    }
+
+    // --- 게임 엔진 ---
+    function createMatrix(w, h) {
+        const matrix = [];
+        while (h--) matrix.push(new Array(w).fill(0));
+        return matrix;
+    }
+
+    function createPiece(type) {
+        if (type === 'I') return [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]];
+        if (type === 'L') return [[0,2,0],[0,2,0],[0,2,2]];
+        if (type === 'J') return [[0,3,0],[0,3,0],[3,3,0]];
+        if (type === 'O') return [[4,4],[4,4]];
+        if (type === 'Z') return [[5,5,0],[0,5,5],[0,0,0]];
+        if (type === 'S') return [[0,6,6],[6,6,0],[0,0,0]];
+        if (type === 'T') return [[0,7,0],[7,7,7],[0,0,0]];
+    }
+
+    function drawBlock(x, y, colorIndex) {
+        const px = x * BLOCK_SIZE;
+        const py = y * BLOCK_SIZE;
+        const color = COLORS[colorIndex];
+
+        context.fillStyle = color;
+        context.fillRect(px, py, BLOCK_SIZE, BLOCK_SIZE);
+
+        context.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        context.beginPath();
+        context.moveTo(px, py);
+        context.lineTo(px + BLOCK_SIZE, py);
+        context.lineTo(px + BLOCK_SIZE - 4, py + 4);
+        context.lineTo(px + 4, py + 4);
+        context.lineTo(px + 4, py + BLOCK_SIZE - 4);
+        context.lineTo(px, py + BLOCK_SIZE);
+        context.fill();
+
+        context.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        context.beginPath();
+        context.moveTo(px + BLOCK_SIZE, py + BLOCK_SIZE);
+        context.lineTo(px, py + BLOCK_SIZE);
+        context.lineTo(px + 4, py + BLOCK_SIZE - 4);
+        context.lineTo(px + BLOCK_SIZE - 4, py + BLOCK_SIZE - 4);
+        context.lineTo(px + BLOCK_SIZE - 4, py + 4);
+        context.lineTo(px + BLOCK_SIZE, py);
+        context.fill();
+
+        context.strokeStyle = 'rgba(0,0,0,0.05)';
+        context.strokeRect(px, py, BLOCK_SIZE, BLOCK_SIZE);
+    }
+
+    function draw() {
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        
+        context.strokeStyle = '#f0f0f0';
+        for(let i=0; i<=COLS; i++) {
+            context.beginPath(); context.moveTo(i*BLOCK_SIZE, 0); context.lineTo(i*BLOCK_SIZE, canvas.height); context.stroke();
+        }
+        for(let i=0; i<=ROWS; i++) {
+            context.beginPath(); context.moveTo(0, i*BLOCK_SIZE); context.lineTo(canvas.width, i*BLOCK_SIZE); context.stroke();
+        }
+
+        if (arena) {
+            arena.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) drawBlock(x, y, value);
+                });
+            });
+        }
+
+        if (player && player.matrix) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) drawBlock(x + player.pos.x, y + player.pos.y, value);
+                });
+            });
+        }
+
+        // 파티클 그리기
+        particles = particles.filter(p => p.life > 0);
+        particles.forEach(p => {
+            p.update();
+            p.draw(context);
+        });
+    }
+
+    function collide(arena, player) {
+        const [m, o] = [player.matrix, player.pos];
+        for (let y = 0; y < m.length; ++y) {
+            for (let x = 0; x < m[y].length; ++x) {
+                if (m[y][x] !== 0 &&
+                   (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    function merge(arena, player) {
+        player.matrix.forEach((row, y) => {
+            row.forEach((value, x) => {
+                if (value !== 0) arena[y + player.pos.y][x + player.pos.x] = value;
+            });
+        });
+        playSound('drop');
+    }
+
+    function rotate(matrix, dir) {
+        for (let y = 0; y < matrix.length; ++y) {
+            for (let x = 0; x < y; ++x) {
+                [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+            }
+        }
+        if (dir > 0) matrix.forEach(row => row.reverse());
+        else matrix.reverse();
+    }
+
+    function arenaSweep() {
+        let rowCount = 0;
+        outer: for (let y = arena.length - 1; y > 0; --y) {
+            for (let x = 0; x < arena[y].length; ++x) {
+                if (arena[y][x] === 0) continue outer;
+            }
+            const row = arena.splice(y, 1)[0].fill(0);
+            arena.unshift(row);
+            
+            // 제거된 줄 위치에 폭죽 효과
+            spawnFirework(y);
+            rowCount++;
+            y++;
+        }
+        if (rowCount > 0) {
+            player.score += (rowCount * 10) * rowCount;
+            updateStats();
+            playSound('clear'); // 줄 제거 효과음
+        }
+    }
+
+    function playerDrop() {
+        if (!player.matrix) return;
+        player.pos.y++;
+        if (collide(arena, player)) {
+            player.pos.y--;
+            merge(arena, player);
+            playerReset();
+            arenaSweep();
+        }
+        dropCounter = 0;
+    }
+
+    function playerMove(dir) {
+        if (!player.matrix) return;
+        player.pos.x += dir;
+        if (collide(arena, player)) player.pos.x -= dir;
+    }
+
+    function playerRotate(dir) {
+        if (!player.matrix) return;
+        const pos = player.pos.x;
+        let offset = 1;
+        rotate(player.matrix, dir);
+        while (collide(arena, player)) {
+            player.pos.x += offset;
+            offset = -(offset + (offset > 0 ? 1 : -1));
+            if (offset > player.matrix[0].length) {
+                rotate(player.matrix, -dir);
+                player.pos.x = pos;
+                return;
+            }
+        }
+    }
+
+    function playerReset() {
+        const pieces = 'ILJOTSZ';
+        player.matrix = createPiece(pieces[pieces.length * Math.random() | 0]);
+        player.pos.y = 0;
+        player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+        
+        if (collide(arena, player)) {
+            isGameOver = true;
+            msgEl.innerText = "게임 종료\n" + player.score + "점";
+            startBtn.innerText = "다시 시작";
+            overlay.classList.remove('hidden');
+        }
+    }
+
+    function updateStats() {
+        scoreEl.innerText = player.score;
+        if (player.score > player.best) {
+            player.best = player.score;
+            localStorage.setItem('bestMintTetris', player.best);
+            bestEl.innerText = player.best;
+        }
+    }
+
+    let dropCounter = 0;
+    let dropInterval = 1000;
+    let lastTime = 0;
+    let isGameOver = true;
+
+    function update(time = 0) {
+        const deltaTime = time - lastTime;
+        lastTime = time;
+
+        if (!isGameOver) {
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) {
+                playerDrop();
+            }
+        }
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    const arena = createMatrix(COLS, ROWS);
+    const player = {
+        pos: {x: 0, y: 0},
+        matrix: null,
+        score: 0,
+        best: parseInt(localStorage.getItem('bestMintTetris')) || 0
+    };
+
+    bestEl.innerText = player.best;
+
+    const handleAction = (act) => {
+        if(isGameOver) return;
+        if(act === 'L') playerMove(-1);
+        if(act === 'R') playerMove(1);
+        if(act === 'D') playerDrop();
+        if(act === 'U') playerRotate(1);
+        draw();
+    };
+
+    document.getElementById('ctrl-left').addEventListener('pointerdown', (e) => { e.preventDefault(); handleAction('L'); });
+    document.getElementById('ctrl-right').addEventListener('pointerdown', (e) => { e.preventDefault(); handleAction('R'); });
+    document.getElementById('ctrl-down').addEventListener('pointerdown', (e) => { e.preventDefault(); handleAction('D'); });
+    document.getElementById('ctrl-up').addEventListener('pointerdown', (e) => { e.preventDefault(); handleAction('U'); });
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft') handleAction('L');
+        else if (e.key === 'ArrowRight') handleAction('R');
+        else if (e.key === 'ArrowDown') handleAction('D');
+        else if (e.key === 'ArrowUp') handleAction('U');
+    });
+
+    startBtn.addEventListener('click', () => {
+        arena.forEach(row => row.fill(0));
+        particles = [];
+        player.score = 0;
+        isGameOver = false;
+        playerReset();
+        updateStats();
+        overlay.classList.add('hidden');
+        lastTime = performance.now();
+        // 오디오 컨텍스트 재개 (브라우저 정책 대응)
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    });
+
+    // 애니메이션 루프 항상 실행 (파티클 때문)
+    requestAnimationFrame(update);
+</script>
+
+</body>
+</html>
